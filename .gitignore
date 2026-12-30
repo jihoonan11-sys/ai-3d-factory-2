@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.onnx
+weights/
+outputs/
+.env
