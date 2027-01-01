@@ -1,0 +1,48 @@
+# 상태: 미검증 (한 번도 실행하지 않음). Actions 탭에서 수동 실행한다.
+name: inference-triposr-cpu
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  triposr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TRIPOSR_COMMIT: 107cefdc244c39106fa830359024f6a2f1c78871
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install TripoSR
+        run: |
+          git clone https://github.com/VAST-AI-Research/TripoSR ../TripoSR
+          git -C ../TripoSR checkout "$TRIPOSR_COMMIT"
+          pip install --upgrade pip setuptools wheel
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          # gradio는 웹 데모용이라 제외
+          grep -v '^gradio' ../TripoSR/requirements.txt > ../triposr-requirements.txt
+          pip install -r ../triposr-requirements.txt onnxruntime
+          pip freeze > pip-freeze.txt
+      - name: Run inference
+        run: |
+          # --no-remove-bg일 때 run.py가 하위 폴더를 만들지 않으므로 미리 생성
+          mkdir -p outputs/0
+          /usr/bin/time -v -o outputs/time.txt python ../TripoSR/run.py examples/sample_input.png \
+            --device cpu --no-remove-bg --model-save-format glb --output-dir outputs
+          grep -E 'Elapsed|Maximum resident' outputs/time.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check GLB
+        run: |
+          python -m venv ../check
+          ../check/bin/pip install -r requirements.txt
+          ../check/bin/python -m factory check outputs/0/mesh.glb | tee outputs/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: triposr-result
+          path: |
+            outputs/
+            pip-freeze.txt
